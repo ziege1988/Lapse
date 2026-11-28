@@ -215,18 +215,43 @@ function showView(v) {
   window.scrollTo({ top: 0 });
 }
 
+const STEP_ORDER = ['photos', 'points', 'edit', 'crop', 'export'];
+const STEP_NAME = { photos: 'Fotos', points: 'Punkte', edit: 'Vorschau', crop: 'Zuschnitt', export: 'Export' };
+
 function updateSteps() {
   const ok = project.aligned && project.included.length >= 2;
   const canPoints = project.frames.length >= 2 && !project.frames.some(f => f.analyzing);
+  const cur = STEP_ORDER.indexOf(ui.view);
   $$('.step').forEach(b => {
     if (b.dataset.view === 'points') b.disabled = !canPoints;
     else if (b.dataset.view !== 'photos') b.disabled = !ok;
+    // erledigte Schritte (vor dem aktuellen, erreichbar) mit Haken
+    b.classList.toggle('done', !b.disabled && STEP_ORDER.indexOf(b.dataset.view) < cur);
   });
 }
+
+/** Vorheriger Schritt (Punkte überspringen, wenn ohne Punkte ausgerichtet wurde). */
+function prevStep() {
+  const i = STEP_ORDER.indexOf(ui.view);
+  if (i <= 0) return null;
+  let p = STEP_ORDER[i - 1];
+  if (p === 'points' && project.aligned && !project.anchors.length) p = 'photos';
+  return p;
+}
+function updateBack() {
+  const b = $('#back'), p = prevStep();
+  // in Sondermodi (Prüfen, Punkte korrigieren) gibt es eigene Bedienung
+  const busy = !!ui.review || (anc.on && !cropUI.on);
+  b.hidden = !p || busy || (ui.view === 'photos');
+  if (p) $('#back-txt').textContent = STEP_NAME[p];
+}
+$('#back').onclick = () => { const p = prevStep(); if (p) showView(p); };
 
 function updatePrimary() {
   const b = $('#primary'), n = project.frames.length;
   b.disabled = false;
+  updateBack();
+  updateSteps();
   // Startseite: zwei Wege als Karten – unten kein zusätzlicher Knopf
   const choosing = ui.view === 'photos' && !n;
   document.body.classList.toggle('choosing', choosing);

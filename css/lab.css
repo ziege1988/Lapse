@@ -242,3 +242,15 @@ body.ed-open .toast { bottom: auto; top: calc(64px + var(--safe-t)); z-index: 26
 .roi-sharp { margin: 0; }
 .roi-sharp.dim { opacity: .4; pointer-events: none; }
 .roi-sharp small { font-size: 12px; }
+
+/* Navigation: Zurück-Knopf unten links, erledigte Schritte mit Haken */
+.actionbar-in { display: flex; gap: 10px; max-width: 828px; margin: 0 auto; }
+.actionbar-in .btn { margin: 0; }
+.actionbar-in .btn.primary { flex: 1; min-width: 0; }
+.actionbar .btn.back { flex: none; display: inline-flex; gap: 4px; padding: 0 14px 0 10px; min-height: 50px; font-size: 15px; background: transparent; border-color: var(--line); color: var(--text); }
+.back-arrow { font-size: 24px; line-height: 1; margin-top: -2px; color: var(--accent); }
+.back-txt { font-size: 14px; }
+@media (max-width: 360px) { .back-txt { display: none; } }
+.step { padding: 8px 7px; min-height: 34px; }
+.step.done { color: var(--good) !important; }
+.step.done b::after { content: " ✓"; font-size: 10px; }
