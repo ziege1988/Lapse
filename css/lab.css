@@ -254,3 +254,40 @@ body.ed-open .toast { bottom: auto; top: calc(64px + var(--safe-t)); z-index: 26
 .step { padding: 8px 7px; min-height: 34px; }
 .step.done { color: var(--good) !important; }
 .step.done b::after { content: " ✓"; font-size: 10px; }
+
+/* ---------- Schritt-Leiste: eigene Zeile, 5 gleich breite Felder – passt auf jede Breite ---------- */
+html, body { overflow-x: clip; }
+.top { flex-wrap: wrap; row-gap: 6px; padding-bottom: 6px; }
+.top .brand { flex: 1; }
+.top .steps {
+  order: 2; flex: 0 0 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 0 -4px;
+}
+.top .steps .step {
+  position: relative; display: grid; justify-items: center; gap: 5px; min-width: 0; min-height: 0;
+  padding: 4px 2px 2px; border: 0; border-radius: 8px; background: transparent;
+  font: 600 9.5px/1.1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #6b737c;
+}
+.top .steps .step span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9.5px; }
+/* Punkt mit Nummer */
+.top .steps .step b {
+  position: relative; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; margin: 0; border-radius: 50%;
+  font: 600 10.5px/1 var(--mono); letter-spacing: 0; color: #8a949e; background: var(--bg); border: 1px solid rgba(255, 255, 255, .18);
+}
+.top .steps .step b::after { content: none; }
+/* Verbindungslinie zum vorigen Schritt */
+.top .steps .step + .step::before {
+  content: ""; position: absolute; top: 16px; right: 50%; width: 100%; height: 1px; background: rgba(255, 255, 255, .14);
+}
+.top .steps .step:disabled { opacity: .45; }
+.top .steps .step.done { color: var(--good) !important; }
+.top .steps .step.done b { border-color: color-mix(in srgb, var(--good) 70%, transparent); color: var(--good); font-size: 0; }
+.top .steps .step.done b::after { content: "✓"; font-size: 12px; }
+.top .steps .step.done + .step::before, .top .steps .step.done + .step.done::before { background: color-mix(in srgb, var(--good) 55%, transparent); }
+.top .steps .step.active { color: var(--accent); background: transparent; border: 0; }
+.top .steps .step.active b { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+.top .steps .step.active + .step::before { background: rgba(255, 255, 255, .14); }
+@media (max-width: 430px) {
+  .top .steps .step, .top .steps .step.active { font-size: 9.5px; padding: 4px 2px 2px; }
+  .top .steps .step span { font-size: 9px; letter-spacing: .04em; }
+  .brand > span { display: inline; }
+}
