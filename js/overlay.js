@@ -87,13 +87,15 @@ const toPx = (r, crop, W, H) => ({ x: (r.x - crop.x) / crop.w * W, y: (r.y - cro
  */
 export function drawComposite(r, project, layers, { global, W, H, overlay = true } = {}) {
   r.draw(layers, { global });
+  // Einblendungen (Regionsrahmen, Lineal, Maßstab) liegen unter der vergrößerten Darstellung
+  if (overlay) r.drawOverlay();
   const ins = insetSpec(project, W, H);
   if (ins) {
-    // Vergrößerung: bikubisch; ab ~1,3× zusätzlich intelligentes Schärfen, mit dem Zoom zunehmend
+    // Vergrößerung im Vordergrund: bikubisch; ab ~1,3× zusätzlich intelligentes Schärfen, mit dem Zoom zunehmend
     const sharp = project.settings.roiSharp === false ? 0 : Math.max(0, Math.min(1, (ins.zoom - 1.3) / 2.2)) * 0.85;
     r.draw(layers.map(L => ({ ...L, M: project.layerMatrix(L.frame, ins.roi) })), { global, viewport: ins.rect, clear: false, hq: ins.zoom > 1.05, sharp });
+    if (overlay) { const fr = insetFrame(ins, W, H); r.drawImage(fr.canvas, fr.rect); }
   }
-  if (overlay) r.drawOverlay();
   // Zeitanzeige: ändert sich mit jedem Videobild, deshalb eigene kleine Ebene
   const st = stampFor(project, layers, W, H);
   if (st) r.drawImage(st.canvas, st.rect);
@@ -304,23 +306,37 @@ export function makeOverlay(project, W, H, crop = project.crop) {
 
 /** Dezenter weißer Kasten um die Region im Hauptbild und um die vergrößerte Darstellung, dazu der Faktor. */
 function drawInsetFrames(ctx, ins, crop, W, H, u) {
-  const R = toPx(ins.frame, crop, W, H), I = ins.rect;
+  const R = toPx(ins.frame, crop, W, H);
   ctx.save();
-  const box = (x, y, w, h, lw) => {
-    ctx.lineWidth = lw + Math.max(1, 0.25 * u); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.strokeRect(x, y, w, h);
-    ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.strokeRect(x, y, w, h);
-  };
-  box(Math.round(R.x) + 0.5, Math.round(R.y) + 0.5, Math.round(R.w), Math.round(R.h), Math.max(1, 0.22 * u));
-  box(I.x + 0.5, I.y + 0.5, I.w - 1, I.h - 1, Math.max(1.5, 0.3 * u));
-  // Zoomfaktor im Fenster
-  const fs = Math.max(9, 2.4 * u), txt = `${String(+ins.zoom.toFixed(1)).replace('.', ',')}×`;
-  ctx.font = `600 ${fs}px ${FONT}`;
-  const tw = ctx.measureText(txt).width, pad = 0.8 * u;
-  ctx.fillStyle = 'rgba(0,0,0,.45)';
-  ctx.fillRect(I.x + I.w - tw - 2 * pad - 0.6 * u, I.y + I.h - fs - 1.4 * pad - 0.6 * u, tw + 2 * pad, fs + 1.4 * pad);
-  ctx.fillStyle = '#fff'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'right';
-  ctx.fillText(txt, I.x + I.w - pad - 0.6 * u, I.y + I.h - 0.7 * pad - 0.6 * u);
+  const lw = Math.max(1, 0.22 * u), x = Math.round(R.x) + 0.5, y = Math.round(R.y) + 0.5, w = Math.round(R.w), h = Math.round(R.h);
+  ctx.lineWidth = lw + Math.max(1, 0.25 * u); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.strokeRect(x, y, w, h);
+  ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.strokeRect(x, y, w, h);
   ctx.restore();
+}
+
+let frameCanvas = null, frameSig = '';
+/** Rahmen und Vergrößerungsfaktor des Fensters – wird über das vergrößerte Bild gelegt. */
+function insetFrame(ins, W, H) {
+  const u = Math.min(W, H) / 100, I = ins.rect, b = Math.ceil(Math.max(2, 0.6 * u));
+  const sig = `${W}x${H}|${JSON.stringify(I)}|${ins.zoom.toFixed(2)}`;
+  const c = frameCanvas ||= document.createElement('canvas');
+  const rect = { x: I.x - b, y: I.y - b, w: I.w + 2 * b, h: I.h + 2 * b };
+  if (sig !== frameSig) {
+    frameSig = sig;
+    c.width = rect.w; c.height = rect.h;
+    const ctx = c.getContext('2d');
+    const lw = Math.max(1.5, 0.3 * u);
+    ctx.lineWidth = lw + Math.max(1, 0.25 * u); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.strokeRect(b + 0.5, b + 0.5, I.w - 1, I.h - 1);
+    ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(255,255,255,.88)'; ctx.strokeRect(b + 0.5, b + 0.5, I.w - 1, I.h - 1);
+    const fs = Math.max(9, 2.4 * u), txt = `${String(+ins.zoom.toFixed(1)).replace('.', ',')}×`;
+    ctx.font = `600 ${fs}px ${FONT}`;
+    const tw = ctx.measureText(txt).width, pad = 0.8 * u, rx = b + I.w, ry = b + I.h;
+    ctx.fillStyle = 'rgba(0,0,0,.45)';
+    ctx.fillRect(rx - tw - 2 * pad - 0.6 * u, ry - fs - 1.4 * pad - 0.6 * u, tw + 2 * pad, fs + 1.4 * pad);
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'right';
+    ctx.fillText(txt, rx - pad - 0.6 * u, ry - 0.7 * pad - 0.6 * u);
+  }
+  return { canvas: c, rect };
 }
 
 /** Maßstabsbalken mit runder Länge, unten links (bl) oder rechts (br). */
