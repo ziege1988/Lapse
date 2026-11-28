@@ -238,3 +238,7 @@ body.ed-open .toast { bottom: auto; top: calc(64px + var(--safe-t)); z-index: 26
 .info-in:disabled { opacity: .35; }
 .info-in::placeholder { text-transform: none; font-weight: 400; color: #59616b; }
 .info-note { font: 11.5px var(--mono); color: var(--muted); text-align: right; }
+
+.roi-sharp { margin: 0; }
+.roi-sharp.dim { opacity: .4; pointer-events: none; }
+.roi-sharp small { font-size: 12px; }

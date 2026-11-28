@@ -88,7 +88,11 @@ const toPx = (r, crop, W, H) => ({ x: (r.x - crop.x) / crop.w * W, y: (r.y - cro
 export function drawComposite(r, project, layers, { global, W, H, overlay = true } = {}) {
   r.draw(layers, { global });
   const ins = insetSpec(project, W, H);
-  if (ins) r.draw(layers.map(L => ({ ...L, M: project.layerMatrix(L.frame, ins.roi) })), { global, viewport: ins.rect, clear: false });
+  if (ins) {
+    // Vergrößerung: bikubisch; ab ~1,3× zusätzlich intelligentes Schärfen, mit dem Zoom zunehmend
+    const sharp = project.settings.roiSharp === false ? 0 : Math.max(0, Math.min(1, (ins.zoom - 1.3) / 2.2)) * 0.85;
+    r.draw(layers.map(L => ({ ...L, M: project.layerMatrix(L.frame, ins.roi) })), { global, viewport: ins.rect, clear: false, hq: ins.zoom > 1.05, sharp });
+  }
   if (overlay) r.drawOverlay();
   // Zeitanzeige: ändert sich mit jedem Videobild, deshalb eigene kleine Ebene
   const st = stampFor(project, layers, W, H);

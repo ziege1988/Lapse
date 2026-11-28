@@ -870,10 +870,13 @@ function updateRoiUI() {
   r.value = Z.reduce((bi, v, i) => (Math.abs(Math.log(v / cur)) < Math.abs(Math.log(Z[bi] / cur)) ? i : bi), 0);
   $('#roi-zoom-out').textContent = eff ? zf(eff.zoom) + (st.insetZoom > 0 ? '' : ' (auto)') : '–';
   $$('#roi-zoom-chips button').forEach(b => b.classList.toggle('on', +b.dataset.z === (st.insetZoom > 0 ? st.insetZoom : 0)));
+  $('#roi-sharp').checked = st.roiSharp !== false;
+  $('.roi-sharp').classList.toggle('dim', !eff);
 }
 function zoomList() { return [1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8]; }
 function setRoiZoom(z) { project.settings.insetZoom = z; roiChanged(); }
 $('#roi-zoom').addEventListener('input', e => setRoiZoom(zoomList()[+e.target.value]));
+$('#roi-sharp').onchange = e => { project.settings.roiSharp = e.target.checked; roiChanged(); };
 $('#roi-zoom-chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setRoiZoom(+b.dataset.z); });
 function roiChanged() { updateRoiUI(); renderCrop(); player?.render(); scheduleSave(); }
 $('#roi-on').onchange = e => {

@@ -42,7 +42,8 @@ export const DEFAULT_SETTINGS = {
   areaOn: false,                     // unten links: Fläche & Wachstum (gelbe Bereiche)
   dishOn: false, dishText: '90 mm',  // unten rechts: Schale
   dateOn: false,                     // unten rechts: Datum der Aufnahme
-  insetZoom: 0,             // Vergrößerung fest (z. B. 3) oder 0 = automatisch aus der Region
+  insetZoom: 0,
+  roiSharp: true,           // intelligentes Schärfen in der Region of Interest (ab ~1,3×)             // Vergrößerung fest (z. B. 3) oder 0 = automatisch aus der Region
 };
 
 export const ASPECTS = { '16:9': 16 / 9, '9:16': 9 / 16, '4:3': 4 / 3, '3:4': 3 / 4, '3:2': 3 / 2, '1:1': 1 };

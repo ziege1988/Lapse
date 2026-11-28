@@ -1,7 +1,7 @@
 // Export: rendert jedes Videobild in voller Auflösung aus den Originaldateien und
 // kodiert es (WebCodecs + MP4/WebM-Muxer, GIF oder JPEG-Einzelbilder als ZIP).
 
-import { makeOverlay, drawComposite } from './overlay.js';
+import { makeOverlay, drawComposite, effectiveRoi } from './overlay.js';
 import { Renderer } from './renderer.js';
 import { decode, release, scaleTo, freeCanvas, makeCanvas, toBlob } from './images.js';
 import { ZipWriter } from './zip.js';
@@ -125,7 +125,10 @@ class HiResSource {
   sizeFor(f) {
     const T = this.p.transform(f);
     const s = Math.sqrt(Math.abs(T[0] * T[4] - T[1] * T[3])) || 1;
-    const need = (this.outW / this.p.crop.w) * s * 1.25;
+    // Region of Interest: so viel Auflösung laden, wie die Vergrößerung braucht (bis zur vollen Fotoauflösung)
+    const ins = effectiveRoi(this.p);
+    const roiNeed = ins ? ins.rect.w * (this.outW / 1920) / ins.roi.w : 0;
+    const need = Math.max(this.outW / this.p.crop.w, roiNeed) * s * 1.25;
     return Math.min(Math.max(f.w, f.h), this.r.maxTex, Math.ceil(need));
   }
   ensure(f) {

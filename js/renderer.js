@@ -19,13 +19,39 @@ uniform vec3 u_gain0, u_off0, u_mul0, u_gain1, u_off1, u_mul1;
 uniform vec3 u_global; // Belichtung (Faktor), Kontrast, Sättigung
 uniform float u_weight;
 uniform int u_mode;    // 0 = normal, 1 = Differenz zu Bild 1, 2 = Einblendung (RGBA unverändert)
+uniform vec2 u_texel;  // Größe eines Bildpunkts der Textur (1/Breite, 1/Höhe)
+uniform int u_hq;      // 1 = bikubische Interpolation (Catmull-Rom) für Vergrößerungen
+uniform float u_sharp; // Stärke des Schärfens (0 = aus)
 vec3 toLin(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
 vec3 toSrgb(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
+// Catmull-Rom mit 9 Abfragen (nutzt die lineare Filterung der Grafikkarte)
+vec3 cubic(sampler2D t, vec2 uv) {
+  vec2 sp = uv / u_texel, tc = floor(sp - 0.5) + 0.5, f = sp - tc;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+  vec2 w12 = w1 + w2, o12 = w2 / w12;
+  vec2 t0 = (tc - 1.0) * u_texel, t3 = (tc + 2.0) * u_texel, t12 = (tc + o12) * u_texel;
+  vec3 r = texture2D(t, vec2(t0.x, t0.y)).rgb * w0.x * w0.y + texture2D(t, vec2(t12.x, t0.y)).rgb * w12.x * w0.y + texture2D(t, vec2(t3.x, t0.y)).rgb * w3.x * w0.y
+         + texture2D(t, vec2(t0.x, t12.y)).rgb * w0.x * w12.y + texture2D(t, vec2(t12.x, t12.y)).rgb * w12.x * w12.y + texture2D(t, vec2(t3.x, t12.y)).rgb * w3.x * w12.y
+         + texture2D(t, vec2(t0.x, t3.y)).rgb * w0.x * w3.y + texture2D(t, vec2(t12.x, t3.y)).rgb * w12.x * w3.y + texture2D(t, vec2(t3.x, t3.y)).rgb * w3.x * w3.y;
+  return r;
+}
+// Intelligentes Schärfen: nur Helligkeit, Rauschschwelle, Begrenzung auf die Nachbarwerte (keine Halos)
+vec3 sharpen(sampler2D t, vec2 uv, vec3 c) {
+  vec3 a = texture2D(t, uv + vec2(u_texel.x, 0.0)).rgb, b = texture2D(t, uv - vec2(u_texel.x, 0.0)).rgb;
+  vec3 d = texture2D(t, uv + vec2(0.0, u_texel.y)).rgb, e = texture2D(t, uv - vec2(0.0, u_texel.y)).rgb;
+  float dl = dot(c - (a + b + d + e) * 0.25, vec3(0.299, 0.587, 0.114));
+  dl = sign(dl) * max(abs(dl) - 0.012, 0.0);
+  vec3 r = c + vec3(u_sharp * 1.6 * dl);
+  vec3 mn = min(min(min(a, b), min(d, e)), c), mx = max(max(max(a, b), max(d, e)), c);
+  return clamp(r, mn - 0.02, mx + 0.02);
+}
 vec4 fetch(sampler2D t, mat3 m, vec3 gain, vec3 off, vec3 mul) {
   vec3 q = m * vec3(v_pos, 1.0);
   vec2 uv = q.xy / q.z;
   if (q.z <= 0.0 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec4(0.0);
-  vec3 c = texture2D(t, uv).rgb;
+  vec3 c = u_hq == 1 ? cubic(t, uv) : texture2D(t, uv).rgb;
+  if (u_sharp > 0.0) c = sharpen(t, uv, c);
   c = c * gain + off;
   vec3 lin = toLin(c) * mul * u_global.x;
   c = toSrgb(lin);
@@ -80,7 +106,7 @@ export class Renderer {
     gl.useProgram(p);
     this.prog = p;
     this.loc = {};
-    for (const n of ['u_tex0', 'u_tex1', 'u_m0', 'u_m1', 'u_gain0', 'u_off0', 'u_mul0', 'u_gain1', 'u_off1', 'u_mul1', 'u_global', 'u_weight', 'u_mode'])
+    for (const n of ['u_tex0', 'u_tex1', 'u_m0', 'u_m1', 'u_gain0', 'u_off0', 'u_mul0', 'u_gain1', 'u_off1', 'u_mul1', 'u_global', 'u_weight', 'u_mode', 'u_texel', 'u_hq', 'u_sharp'])
       this.loc[n] = gl.getUniformLocation(p, n);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -197,13 +223,14 @@ export class Renderer {
     gl.uniform3fv(this.loc['u_gain' + i], L.gain || [1, 1, 1]);
     gl.uniform3fv(this.loc['u_off' + i], L.off || [0, 0, 0]);
     gl.uniform3fv(this.loc['u_mul' + i], L.mul || [1, 1, 1]);
+    if (i === 0) gl.uniform2f(this.loc.u_texel, 1 / Math.max(1, t.w), 1 / Math.max(1, t.h));
   }
 
   /**
    * Zeichnet Ebenen [{key, M, gain, off, mul, weight}] (Gewichte summieren zu 1).
    * opts: { global:[exp,contrast,sat], mode:'normal'|'difference', target: {w,h} für Offscreen }
    */
-  draw(layers, { global = [1, 1, 1], mode = 'normal', target = null, overlay = false, viewport = null, clear = true } = {}) {
+  draw(layers, { global = [1, 1, 1], mode = 'normal', target = null, overlay = false, viewport = null, clear = true, hq = false, sharp = 0 } = {}) {
     const gl = this.gl;
     if (this.lost) return false;
     let w = this.canvas.width, h = this.canvas.height;
@@ -218,6 +245,8 @@ export class Renderer {
     const usable = layers.filter(L => this.textures.has(L.key) && L.weight > 0);
     if (!usable.length) return false;
     gl.uniform3fv(this.loc.u_global, global);
+    gl.uniform1i(this.loc.u_hq, hq ? 1 : 0);
+    gl.uniform1f(this.loc.u_sharp, sharp);
     if (mode === 'difference' && usable.length >= 2) {
       gl.uniform1i(this.loc.u_mode, 1);
       this._setLayer(0, usable[0]);
